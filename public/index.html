@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>🪿 GooseCord</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: 'Segoe UI', sans-serif; display: flex; height: 100vh; background: #313338; color: #f2f3f5; }
+    .sidebar { width: 240px; background: #2b2d31; padding: 15px; display: flex; flex-direction: column; justify-content: space-between; }
+    .brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: bold; padding-bottom: 15px; border-bottom: 1px solid #3f4147; color: #fff; }
+    .goose-logo { font-size: 28px; background: #5865f2; border-radius: 50%; width: 42px; height: 42px; display: flex; align-items: center; justify-content: center; }
+    .section-title { font-size: 12px; text-transform: uppercase; color: #949ba4; margin: 15px 0 6px; display: flex; justify-content: space-between; align-items: center; }
+    .add-btn { cursor: pointer; font-size: 18px; color: #fff; background: none; border: none; }
+    .channel { padding: 8px 10px; border-radius: 6px; cursor: pointer; color: #949ba4; margin-bottom: 3px; }
+    .channel:hover, .channel.active { background: #404249; color: #fff; }
+    .voice-box { background: #232428; padding: 10px; border-radius: 8px; }
+    .voice-btn { width: 100%; padding: 8px; border: none; border-radius: 6px; background: #248046; color: #fff; font-weight: bold; cursor: pointer; }
+    .voice-btn.active { background: #da373c; }
+    .chat { flex: 1; display: flex; flex-direction: column; }
+    .chat-header { padding: 15px 20px; background: #313338; border-bottom: 1px solid #26272d; font-weight: bold; }
+    #messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .msg { background: #383a40; padding: 10px 14px; border-radius: 8px; max-width: 80%; }
+    .msg-head { font-size: 13px; margin-bottom: 4px; color: #b5bac1; }
+    .msg-head strong { color: #fff; margin-right: 6px; }
+    form { display: flex; padding: 15px; background: #2b2d31; gap: 10px; }
+    input { flex: 1; padding: 12px; border: none; border-radius: 8px; background: #383a40; color: #fff; outline: none; }
+    button.send { padding: 12px 20px; border: none; border-radius: 8px; background: #5865f2; color: #fff; font-weight: bold; cursor: pointer; }
+    .users-bar { width: 200px; background: #2b2d31; padding: 15px; border-left: 1px solid #26272d; }
+    .user-item { display: flex; align-items: center; gap: 8px; padding: 6px 0; color: #dbdee1; }
+    .dot { width: 9px; height: 9px; background: #23a55a; border-radius: 50%; }
+  </style>
+</head>
+<body>
+  <div class="sidebar">
+    <div>
+      <div class="brand">
+        <div class="goose-logo">🪿</div>
+        <div>GooseCord</div>
+      </div>
+      <div class="section-title">
+        <span>Текстовые каналы</span>
+        <button class="add-btn" onclick="createChannel()" title="Создать канал">+</button>
+      </div>
+      <div id="channel-list"></div>
+    </div>
+
+    <div class="voice-box">
+      <div style="font-size: 13px; margin-bottom: 8px; color: #b5bac1;">🔊 Гусиный войс</div>
+      <button id="voice-btn" class="voice-btn" onclick="toggleVoice()">Зайти в войс</button>
+      <div id="voice-status" style="font-size: 11px; color: #949ba4; margin-top: 6px;">Микрофон отключён</div>
+    </div>
+  </div>
+
+  <div class="chat">
+    <div class="chat-header" id="current-header"># general</div>
+    <div id="messages"></div>
+    <form id="form">
+      <input id="input" placeholder="Крякнуть в чат..." autocomplete="off" />
+      <button class="send">Отправить</button>
+    </form>
+  </div>
+
+  <div class="users-bar">
+    <div class="section-title">Онлайн</div>
+    <div id="users-list"></div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://unpkg.com"></script>
+  <script>
+    const socket = io();
+    const user = prompt('Твой ник в GooseCord:') || 'Гусь-' + Math.floor(Math.random() * 100);
+    let currentChannel = 'general';
+
+    socket.emit('registerUser', user);
+    socket.emit('joinChannel', currentChannel);
+
+    socket.on('updateChannels', (channels) => {
+      const list = document.getElementById('channel-list');
+      list.innerHTML = '';
+      channels.forEach(ch => {
+        const div = document.createElement('div');
+        div.className = 'channel' + (ch === currentChannel ? ' active' : '');
+        div.textContent = '# ' + ch;
+        div.onclick = () => switchChannel(ch);
+        list.appendChild(div);
+      });
+    });
+
+    socket.on('updateUsers', (users) => {
+      const list = document.getElementById('users-list');
+      list.innerHTML = users.map(u => `<div class="user-item"><span class="dot"></span>🪿 ${u}</div>`).join('');
+    });
+
+    function switchChannel(channel) {
+      currentChannel = channel;
+      document.getElementById('current-header').textContent = '# ' + channel;
+      document.querySelectorAll('.channel').forEach(c => {
+        c.classList.toggle('active', c.textContent === '# ' + channel);
+      });
+      socket.emit('joinChannel', channel);
+    }
+
+    function createChannel() {
+      const name = prompt('Название нового канала (на английском):');
+      if (name) socket.emit('createChannel', name);
+    }
+
+    function renderMessage({ user, text, time }) {
+      const box = document.getElementById('messages');
+      const div = document.createElement('div');
+      div.className = 'msg';
+      div.innerHTML = `<div class="msg-head"><strong>🪿 ${user}</strong><span>${time || ''}</span></div><div>${text}</div>`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    socket.on('loadHistory', (msgs) => {
+      document.getElementById('messages').innerHTML = '';
+      msgs.forEach(renderMessage);
+    });
+
+    socket.on('message', renderMessage);
+
+    document.getElementById('form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('input');
+      if (input.value.trim()) {
+        socket.emit('chatMessage', { channel: currentChannel, user, text: input.value });
+        input.value = '';
+      }
+    });
+
+    // Голосовой канал через PeerJS
+    let peer = null;
+    let localStream = null;
+    let inVoice = false;
+
+    async function toggleVoice() {
+      const btn = document.getElementById('voice-btn');
+      const status = document.getElementById('voice-status');
+
+      if (!inVoice) {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          peer = new Peer();
+          peer.on('open', (id) => {
+            inVoice = true;
+            btn.textContent = 'Отключиться';
+            btn.classList.add('active');
+            status.textContent = '🟢 Вы в голосовом канале';
+            socket.emit('joinVoice', id);
+          });
+          peer.on('call', (call) => {
+            call.answer(localStream);
+            call.on('stream', playRemoteStream);
+          });
+        } catch (err) {
+          alert('Не удалось включить микрофон: ' + err.message);
+        }
+      } else {
+        if (localStream) localStream.getTracks().forEach(t => t.stop());
+        if (peer) peer.destroy();
+        socket.emit('leaveVoice');
+        inVoice = false;
+        btn.textContent = 'Зайти в войс';
+        btn.classList.remove('active');
+        status.textContent = 'Микрофон отключён';
+      }
+    }
+
+    socket.on('userJoinedVoice', ({ peerId }) => {
+      if (inVoice && peer && localStream) {
+        const call = peer.call(peerId, localStream);
+        call.on('stream', playRemoteStream);
+      }
+    });
+
+    function playRemoteStream(stream) {
+      const audio = document.createElement('audio');
+      audio.srcObject = stream;
+      audio.autoplay = true;
+      document.body.appendChild(audio);
+    }
+  </script>
+</body>
+</html>
